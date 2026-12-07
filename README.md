@@ -1,8 +1,6 @@
-Installation information
-=======
-
-1. Download this mod from here: https://modrinth.com/mod/liminalness
-2. Place mod in your mods folder
+links to the original mod:
+https://modrinth.com/mod/liminalness
+https://github.com/denialpan/liminalness
 
 Build information
 =======
