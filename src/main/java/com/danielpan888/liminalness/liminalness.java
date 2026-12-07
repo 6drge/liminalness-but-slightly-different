@@ -3,9 +3,6 @@ package com.danielpan888.liminalness;
 import com.danielpan888.liminalness.dimension.DimensionManager;
 import com.danielpan888.liminalness.dimension.FrontierChunkGenerator;
 import com.danielpan888.liminalness.dimension.RegisterChunkGenerator;
-import com.danielpan888.liminalness.dimension.bedlinkage.BedLinkDestination;
-import com.danielpan888.liminalness.dimension.bedlinkage.BedLinkHandler;
-import com.danielpan888.liminalness.dimension.portallinkage.PortalLinkHandler;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -98,7 +95,6 @@ public class liminalness {
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
         DimensionManager.onServerTick(event.getServer());
-        checkPortals(event.getServer());
     }
 
     @SubscribeEvent
@@ -133,120 +129,6 @@ public class liminalness {
     }
 
     // enter dimension
-    @SubscribeEvent
-    public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-
-        MinecraftServer server = event.getEntity().getServer();
-        BlockPos pos = event.getPos();
-        BlockState state = level.getBlockState(pos);
-
-        if (!(state.getBlock() instanceof BedBlock)) {
-            return;
-        }
-
-        Optional<BedLinkDestination> destination = BedLinkHandler.resolveDestination(player, pos);
-        if (destination.isEmpty()) {
-            return;
-        }
-
-        BedLinkDestination link = destination.get();
-        Vec3 spawnPos = link.spawnPos();
-        ServerLevel targetLevel = link.level();
-
-        PortalLinkHandler.rememberReturnPoint(player, level, pos);
-
-        player.teleportTo(
-                targetLevel,
-                spawnPos.x,
-                spawnPos.y,
-                spawnPos.z,
-                player.getYRot(),
-                player.getXRot()
-        );
-
-        server.execute(() -> {
-            player.moveTo(spawnPos.x, spawnPos.y, spawnPos.z, player.getYRot(), player.getXRot());
-            player.connection.teleport(spawnPos.x, spawnPos.y, spawnPos.z, player.getYRot(), player.getXRot());
-        });
-    }
-
-    private void checkPortals(MinecraftServer server) {
-
-        for (var entry : DimensionManager.getInstances().entrySet()) {
-            ResourceLocation dimId = entry.getKey();
-            FrontierChunkGenerator gen = (FrontierChunkGenerator) entry.getValue();
-
-            if (gen.serverLevel == null) continue;
-
-            List<ServerPlayer> players = new ArrayList<>(gen.serverLevel.players());
-
-            sendPortalParticles(gen.serverLevel, players, gen.portalPositions, new Vector3f(0.27f, 0.0f, 0.58f));
-            sendPortalParticles(gen.serverLevel, players, gen.structurePortalPositions, new Vector3f(0.45f, 0.24f, 0.10f));
-            sendPortalParticles(gen.serverLevel, players, gen.jigsawPortalPositions, new Vector3f(0.10f, 0.65f, 0.20f));
-
-
-            for (ServerPlayer player : players) {
-                BlockPos feet = player.blockPosition();
-                if (gen.portalPositions.contains(feet)) {
-                    handlePortalTrigger(player, dimId, feet, false);
-                } else if (gen.structurePortalPositions.contains(feet) || gen.jigsawPortalPositions.contains(feet)) {
-                    handlePortalTrigger(player, dimId, feet, true);
-                }
-            }
-        }
-    }
-
-    private void sendPortalParticles(ServerLevel level, List<ServerPlayer> players, Set<BlockPos> portals, Vector3f startColor) {
-        if (portals.isEmpty()) {
-            return;
-        }
-
-        ParticleOptions portalParticle = new DustColorTransitionOptions(
-            startColor,
-            new Vector3f(0.0f, 0.0f, 0.0f),
-            1.5f
-        );
-
-        for (BlockPos portalPos : portals) {
-            for (ServerPlayer player : players) {
-                if (player.blockPosition().distSqr(portalPos) > 16 * 16) continue;
-
-                level.sendParticles(
-                    portalParticle,
-                    portalPos.getX() + 0.5,
-                    portalPos.getY() + 0.5,
-                    portalPos.getZ() + 0.5,
-                    1,
-                    0.3,
-                    0.3,
-                    0.3,
-                    0.0
-                );
-            }
-        }
-    }
-
-    private void handlePortalTrigger(ServerPlayer player, ResourceLocation fromDim, BlockPos portalPos, boolean directReturn) {
-        Optional<PortalLinkHandler.PortalTeleportTarget> destination = directReturn
-                ? PortalLinkHandler.resolveDirectReturn(player)
-                : PortalLinkHandler.resolveDestination(player, fromDim, portalPos);
-        if (destination.isEmpty()) {
-            return;
-        }
-
-        PortalLinkHandler.PortalTeleportTarget target = destination.get();
-        Vec3 position = target.position();
-        MinecraftServer server = player.getServer();
-        if (server == null) {
-            return;
-        }
-
-        player.teleportTo(target.level(), position.x, position.y, position.z, target.yRot(), target.xRot());
-        server.execute(() -> player.connection.teleport(position.x, position.y, position.z, target.yRot(), target.xRot()));
-    }
-
     private void registerDebugCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal(MODID)
