@@ -1,4 +1,4 @@
-This is a miniscule edit, and is not intended to be published to any other platform, because it's for a friend group.
+This is a miniscule edit, and is not intended to be published to any other site, because it's for a friend group.
 
 The only change made here:
 - Removed the main way to enter the dimension.
